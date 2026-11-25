@@ -27,7 +27,15 @@ public final class CoreTests {
         cloud();
         legacy();
         serialization();
+        ukDate();
         System.out.println("PASS: " + assertions + " core assertions (synthetic data only)");
+    }
+
+    private static void ukDate() {
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(PlaybackPolicy.DATE_PATTERN, java.util.Locale.UK);
+        format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        check(format.format(new java.util.Date(1795564800000L)).equals("25/11/2026"), "UK day-first clock date");
+        check(format.format(new java.util.Date(1767225600000L)).equals("01/01/2026"), "UK date keeps leading zeros");
     }
 
     private static void addresses() {

@@ -70,7 +70,9 @@ files in the remaining slots, rather than erasing the working cache or allowing
 unbounded growth. In-use files are leased until decode/copy finishes, so concurrent
 pruning cannot remove them. A cancelled in-flight fetch or a lease may temporarily
 add a file; the next cleanup returns to the six-file window. Offline downloads use
-separate staging files, not the streaming window. Partial downloads never become
+separate staging files, not the streaming window. In app-local offline mode,
+photos fetched during playback are saved to the offline set rather than the
+streaming window, so they are never pruned or re-downloaded. Partial downloads never become
 playable files. No automatic full-album download occurs in streaming mode.
 
 A separate persistent startup set pins the ten most recently shared photos,

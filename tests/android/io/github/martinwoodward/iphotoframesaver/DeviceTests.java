@@ -332,19 +332,8 @@ public final class DeviceTests extends Instrumentation {
                 .format(new java.util.Date(instant.getTime() - 1000));
         check(clock[0].timeText().equals(expectedTime) || clock[0].timeText().equals(previousMinute),
                 "Clock uses the system time/12-hour/24-hour formatter");
-        String systemDateSetting = android.provider.Settings.System.getString(
-                resolver, android.provider.Settings.System.DATE_FORMAT);
-        check(clock[0].dateText().equals(ClockOverlay.dateFormatter(real, systemDateSetting).format(instant)),
-                "Clock uses the system date formatter");
-        check(ClockOverlay.dateFormatter(real, "yyyy-MM-dd").format(instant)
-                        .equals(new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(instant)),
-                "Legacy system date pattern is honored");
-        check(ClockOverlay.dateFormatter(real, null).format(instant)
-                        .equals(android.text.format.DateFormat.getDateFormat(real).format(instant)),
-                "Absent date setting uses locale format");
-        check(ClockOverlay.dateFormatter(real, "'unterminated").format(instant)
-                        .equals(android.text.format.DateFormat.getDateFormat(real).format(instant)),
-                "Invalid system date pattern falls back safely");
+        check(clock[0].dateText().equals(new java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.UK).format(instant)),
+                "Clock shows the UK day-first date");
         check(new Settings(isolated).clock(), "Clock preference persists");
         runOnMainSync(() -> {
             clock[0].stop();

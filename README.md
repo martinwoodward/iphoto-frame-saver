@@ -8,8 +8,9 @@ Designed for touchscreens and older frames, including Android 6.0 (API 23).
 
 - Full-screen, center-cropped photos with gentle cross-fades.
 - An optional clock and date on a rounded, translucent black panel. Enable
-  **Show clock and date** in settings; it follows Android's date, locale, time
-  zone, and 12/24-hour preferences and updates when those change. Off by default.
+  **Show clock and date** in settings; the time follows Android's time zone and
+  12/24-hour preference, and the date is always UK day-first (25/11/2026). The
+  time and date share a visually aligned left edge. Off by default.
 - Randomized cycles covering the whole album before repeating. A startup photo
   counts toward that cycle; successful metadata checks remove deleted photos
   and add new photos without resetting progress through the current cycle.
@@ -82,7 +83,10 @@ storage error; reconnect/reselect it, or use app-local storage.
 
 Offline copies are retained independently of the six-file streaming window.
 Downloading is explicit: metadata checks discover new photos but do not silently
-download a whole offline album. Tap Download again to save additions. Existing
+download a whole offline album. With **Offline / app-local storage**, any photo
+fetched during playback (for example a new album addition) is also saved
+permanently, so it is not downloaded from iCloud again; tap Download to fill in
+all additions at once. Existing
 offline files are not automatically erased when photos disappear from an album.
 They do leave playback rotation at the next successful configured metadata check
 or **Force check...**, even if an older offline file remains on storage.
@@ -161,7 +165,7 @@ preferences/files and a synthetic SAF document provider, never the configured
 album. They exercise process-style repository recreation, offline cache reads,
 current-plus-five cache bounds, backup policy, SAF writes/reads/reindexing, and
 playback start/stop/restart/stale-result rejection. They also cover clock
-preferences and system date formatting, clock layering during cross-fades, and
+preferences and UK date formatting, clock layering during cross-fades, and
 the read-only companion dream-state provider and its lifecycle notifications.
 The test APK can be removed:
 

@@ -324,10 +324,12 @@ final class Repository {
         if (stream.getParentFile().getUsableSpace() < 160L * 1024 * 1024) {
             throw new FrameException(FrameException.STORAGE);
         }
+        // App-local offline mode keeps every fetched photo, so new album additions are not re-downloaded.
+        File target = "internal".equals(settings.storage()) ? offline : stream;
         try {
             fetchPhoto(snapshot, photo, temporary);
-            if (!temporary.renameTo(stream)) throw new FrameException(FrameException.STORAGE);
-            return stream;
+            if (!temporary.renameTo(target)) throw new FrameException(FrameException.STORAGE);
+            return target;
         } finally {
             if (temporary.exists() && !temporary.delete()) status = FrameException.STORAGE;
         }

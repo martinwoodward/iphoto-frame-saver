@@ -3,6 +3,8 @@ package io.github.martinwoodward.iphotoframesaver.core;
 public final class PlaybackPolicy {
     public static final int PREFETCH = 5;
     public static final int STARTUP_CACHE = 10;
+    /** UK day-first date shown under the clock, e.g. 25/11/2026. */
+    public static final String DATE_PATTERN = "dd/MM/yyyy";
     private PlaybackPolicy() {}
 
     public static java.util.List<Photo> recentPhotos(java.util.List<Photo> photos) {

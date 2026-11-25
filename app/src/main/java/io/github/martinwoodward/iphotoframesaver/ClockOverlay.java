@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -19,8 +20,9 @@ import android.widget.TextView;
 import java.util.Date;
 import java.text.SimpleDateFormat;
 import java.util.Locale;
+import io.github.martinwoodward.iphotoframesaver.core.PlaybackPolicy;
 
-/** Uses Android's formatters rather than imposing an app-specific time or date pattern. */
+/** Follows Android's 12/24-hour time preference and always shows a UK day-first date. */
 final class ClockOverlay extends LinearLayout {
     private final Settings settings;
     private final TextView time;
@@ -78,9 +80,6 @@ final class ClockOverlay extends LinearLayout {
         getContext().getContentResolver().registerContentObserver(
                 android.provider.Settings.System.getUriFor(android.provider.Settings.System.TIME_12_24),
                 false, formats);
-        getContext().getContentResolver().registerContentObserver(
-                android.provider.Settings.System.getUriFor(android.provider.Settings.System.DATE_FORMAT),
-                false, formats);
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
@@ -109,23 +108,25 @@ final class ClockOverlay extends LinearLayout {
         long now = System.currentTimeMillis();
         Date instant = new Date(now);
         time.setText(DateFormat.getTimeFormat(getContext()).format(instant));
-        String dateSetting = android.provider.Settings.System.getString(
-                getContext().getContentResolver(), android.provider.Settings.System.DATE_FORMAT);
-        date.setText(dateFormatter(getContext(), dateSetting).format(instant));
+        date.setText(dateFormatter().format(instant));
+        alignInk(time);
+        alignInk(date);
         long remainder = now % 60_000L;
         if (remainder < 0) remainder += 60_000L;
         handler.postDelayed(tick, 60_000L - remainder + 20);
     }
 
-    static java.text.DateFormat dateFormatter(Context context, String setting) {
-        // Some older frame firmware retains this setting even when Android's formatter ignores it.
-        if (setting != null && !setting.trim().isEmpty()) {
-            try { return new SimpleDateFormat(setting, Locale.getDefault()); }
-            catch (IllegalArgumentException invalid) {
-                android.util.Log.w("FrameSaver", "Invalid system date format; using the locale date format.");
-            }
-        }
-        return DateFormat.getDateFormat(context);
+    static java.text.DateFormat dateFormatter() {
+        return new SimpleDateFormat(PlaybackPolicy.DATE_PATTERN, Locale.UK);
+    }
+
+    /** Large light digits and small date text have different side bearings; align their visible left edges. */
+    private static void alignInk(TextView view) {
+        CharSequence text = view.getText();
+        if (text.length() == 0) { view.setTranslationX(0); return; }
+        Rect bounds = new Rect();
+        view.getPaint().getTextBounds(text.toString(), 0, 1, bounds);
+        view.setTranslationX(-bounds.left);
     }
 
     String timeText() { return time.getText().toString(); }
