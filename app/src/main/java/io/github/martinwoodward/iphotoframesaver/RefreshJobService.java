@@ -28,6 +28,8 @@ public final class RefreshJobService extends JobService {
 
     @Override public boolean onStartJob(JobParameters params) {
         stopped = false;
+        // No background downloads during overnight screen-off; playback checks the album again in the morning.
+        if (new Settings(this).asleepNow()) return false;
         Repository repo = FrameApp.repo(this);
         repo.background.execute(() -> {
             boolean retry = false;

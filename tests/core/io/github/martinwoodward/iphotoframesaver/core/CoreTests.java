@@ -28,7 +28,117 @@ public final class CoreTests {
         legacy();
         serialization();
         ukDate();
+        sleepSchedule();
+        backlight();
         System.out.println("PASS: " + assertions + " core assertions (synthetic data only)");
+    }
+
+    private static void sleepSchedule() {
+        SleepSchedule night = new SleepSchedule(SleepSchedule.DEFAULT_START, SleepSchedule.DEFAULT_END);
+        check(!night.asleep(21 * 60 + 59), "Awake just before 22:00");
+        check(night.asleep(22 * 60), "Asleep at 22:00 (inclusive start)");
+        check(night.asleep(0) && night.asleep(3 * 60), "Asleep across midnight");
+        check(night.asleep(6 * 60 + 59), "Asleep just before 07:00");
+        check(!night.asleep(7 * 60), "Awake at 07:00 (exclusive end)");
+        check(!night.asleep(12 * 60), "Awake at midday");
+        SleepSchedule afternoon = new SleepSchedule(13 * 60, 14 * 60);
+        check(afternoon.asleep(13 * 60 + 30) && !afternoon.asleep(14 * 60) && !afternoon.asleep(12 * 60 + 59),
+                "Same-day window");
+        SleepSchedule never = new SleepSchedule(8 * 60, 8 * 60);
+        boolean any = false;
+        for (int m = 0; m < SleepSchedule.MINUTES_PER_DAY; m++) any |= never.asleep(m);
+        check(!any, "Identical start and end never sleeps");
+        java.util.Calendar late = new java.util.GregorianCalendar(2026, java.util.Calendar.NOVEMBER, 25, 23, 15);
+        check(night.asleep(late), "Calendar time inside the window");
+        check(SleepSchedule.format(7 * 60).equals("07:00") && SleepSchedule.format(22 * 60 + 5).equals("22:05"),
+                "24-hour formatting");
+        for (int[] bad : new int[][] {{-1, 0}, {0, 1440}, {1440, 0}}) {
+            boolean rejected = false;
+            try { new SleepSchedule(bad[0], bad[1]); } catch (IllegalArgumentException e) { rejected = true; }
+            check(rejected, "Out-of-range sleep time rejected");
+        }
+    }
+
+    private static final class FakeNode implements BacklightController.Node {
+        int value;
+        int writes;
+        boolean ignoreWrites;
+        boolean failWrites;
+        FakeNode(int value) { this.value = value; }
+        @Override public int read() { return value; }
+        @Override public void write(int level) throws java.io.IOException {
+            if (failWrites) throw new java.io.IOException("synthetic failure");
+            writes++;
+            if (!ignoreWrites) value = level;
+        }
+    }
+
+    private static final class FakeStore implements BacklightController.Store {
+        int saved = BacklightController.NONE;
+        @Override public int saved() { return saved; }
+        @Override public boolean save(int value) { saved = value; return true; }
+        @Override public boolean clear() { saved = BacklightController.NONE; return true; }
+    }
+
+    private static boolean fails(java.util.concurrent.Callable<?> action) {
+        try { action.call(); return false; } catch (Exception e) { return true; }
+    }
+
+    private static void backlight() throws Exception {
+        check(BacklightController.parse("230\n") == 230 && BacklightController.parse("0") == 0, "Numeric node values");
+        for (String bad : new String[] {"", "-1", "256", "1000", "abc", "12;reboot", "1 2", null}) {
+            check(fails(() -> BacklightController.parse(bad)), "Rejects backlight value " + bad);
+        }
+        check(BacklightController.writeCommand(0).equals("echo 0 > /sys/class/disp/disp/attr/lcdbl"), "Fixed write command");
+        check(fails(() -> BacklightController.writeCommand(-1)) && fails(() -> BacklightController.writeCommand(256)),
+                "Write command accepts only 0-255");
+
+        FakeNode node = new FakeNode(230);
+        FakeStore store = new FakeStore();
+        BacklightController control = new BacklightController(node, store);
+        check(!control.restore() && node.writes == 0, "Restore without a saved level writes nothing");
+        control.off();
+        check(node.value == 0 && store.saved == 230, "Off saves the prior level before writing zero");
+        control.off();
+        check(node.value == 0 && store.saved == 230, "Repeated off keeps the original level");
+        // Simulate process death while dark: a fresh controller with the same durable store.
+        BacklightController restarted = new BacklightController(node, store);
+        check(restarted.pending(), "Pending restore survives a restart");
+        check(restarted.restore() && node.value == 230 && store.saved == BacklightController.NONE,
+                "Restart restores the original level and clears it");
+        check(!restarted.restore(), "Second restore is a no-op");
+
+        FakeNode lowered = new FakeNode(230);
+        FakeStore stale = new FakeStore();
+        BacklightController changed = new BacklightController(lowered, stale);
+        changed.off();
+        lowered.value = 120;
+        changed.off();
+        check(stale.saved == 120 && lowered.value == 0, "A level changed while pending replaces the saved level");
+        changed.restore();
+        check(lowered.value == 120, "Restores the latest normal level");
+
+        FakeNode dark = new FakeNode(0);
+        FakeStore unknown = new FakeStore();
+        check(fails(() -> { new BacklightController(dark, unknown).off(); return null; })
+                && dark.writes == 0 && unknown.saved == BacklightController.NONE,
+                "Refuses to switch off when the normal level is unknown");
+
+        FakeNode stuck = new FakeNode(200);
+        stuck.ignoreWrites = true;
+        FakeStore stuckStore = new FakeStore();
+        check(fails(() -> { new BacklightController(stuck, stuckStore).off(); return null; }),
+                "Off fails visibly when the node does not read back zero");
+        check(stuckStore.saved == BacklightController.NONE, "Failed off restores and clears the saved level");
+
+        FakeNode broken = new FakeNode(230);
+        FakeStore brokenStore = new FakeStore();
+        BacklightController flaky = new BacklightController(broken, brokenStore);
+        flaky.off();
+        broken.failWrites = true;
+        check(fails(flaky::restore) && brokenStore.saved == 230, "Failed restore keeps the level pending for retry");
+        broken.failWrites = false;
+        check(flaky.restore() && broken.value == 230, "Retry restores the level");
     }
 
     private static void ukDate() {

@@ -37,6 +37,10 @@ Designed for touchscreens and older frames, including Android 6.0 (API 23).
   successful metadata and saved photos. An unavailable album does not erase them.
 - A launcher settings screen, a live slideshow, and a genuine `DreamService`
   screensaver using the same playback engine.
+- Optional **overnight screen-off** (rooted frames only, off by default). When
+  the screensaver runs between configurable times (22:00 to 07:00 by default),
+  photos and background downloads stop and the panel backlight is switched off.
+  Touch still wakes the frame; see [overnight screen-off](#overnight-screen-off).
 
 Only still images are displayed; videos are excluded. EXIF orientation and album
 orientation metadata are honored. When a format is not supported by an old device,
@@ -67,6 +71,26 @@ an available JPEG rendition is used instead.
 
 Some frame vendors hide the Android screensaver settings; see [device setup](docs/device-setup.md).
 The app does not replace your launcher or change your system timeout.
+
+### Overnight screen-off
+
+Standard Android cannot switch a panel's backlight off while keeping its
+touchscreen active: a screensaver can only dim to the panel minimum, and real
+sleep usually disables touch. This feature therefore **requires root** (an `su`
+that grants this app) and the Allwinner display backlight node
+`/sys/class/disp/disp/attr/lcdbl`. It writes only that node, only numeric values
+0-255, using bounded background `su` calls.
+
+Enable **Switch the screen off overnight** in settings and pick the start and end
+times; enabling it checks root access to the node. When the screensaver starts
+(or is running) inside the window, the app saves the current backlight level,
+writes `0`, and confirms it reads back `0`. The display stays awake (only the
+backlight is off), so a touch exits the screensaver and the saved level is
+restored. The level is also restored at the end time, and is kept on storage so
+a watchdog restores it after a crash or process restart. If root or the node is
+unavailable, the screensaver shows the error on screen and in settings instead of
+pretending a dark or dimmed screen is off. The manual **Start slideshow** ignores
+the schedule. Identical start and end times disable the window.
 
 ### Offline playback
 
@@ -149,8 +173,9 @@ bash scripts/test.sh
 
 The JVM tests use synthetic fixtures for both album protocols, pagination,
 cross-page master/asset joins, video exclusion, edited images, serialization,
-shuffle coverage/boundaries, five-photo look-ahead, interval/refresh policies, and
-the decoded pixel budget. A checksum-pinned, test-only `org.json` JAR is downloaded
+shuffle coverage/boundaries, five-photo look-ahead, interval/refresh policies,
+the decoded pixel budget, UK dates, overnight sleep-window boundaries, and the
+backlight save/off/restore lifecycle (restarts, races, failed writes, invalid values). A checksum-pinned, test-only `org.json` JAR is downloaded
 from Maven Central; the app uses Android's platform JSON API.
 
 Optional Android integration tests require an authorized test device:
@@ -166,7 +191,9 @@ album. They exercise process-style repository recreation, offline cache reads,
 current-plus-five cache bounds, backup policy, SAF writes/reads/reindexing, and
 playback start/stop/restart/stale-result rejection. They also cover clock
 preferences and UK date formatting, clock layering during cross-fades, and
-the read-only companion dream-state provider and its lifecycle notifications.
+the read-only companion dream-state provider and its lifecycle notifications,
+and backlight request ordering and restart recovery against a synthetic panel
+(never the real backlight node or root).
 The test APK can be removed:
 
 ```sh

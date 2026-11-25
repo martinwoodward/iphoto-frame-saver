@@ -4,8 +4,10 @@ import android.content.Context;
 import android.graphics.BitmapFactory;
 import android.util.AtomicFile;
 import io.github.martinwoodward.iphotoframesaver.core.AlbumAddress;
+import io.github.martinwoodward.iphotoframesaver.core.BacklightController;
 import io.github.martinwoodward.iphotoframesaver.core.Photo;
 import io.github.martinwoodward.iphotoframesaver.core.PlaybackPolicy;
+import io.github.martinwoodward.iphotoframesaver.core.SleepSchedule;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -553,6 +555,11 @@ final class Repository {
                     .put("decodedWidth", width).put("decodedHeight", height)
                     .put("intervalSeconds", settings.interval()).put("refresh", settings.refresh())
                     .put("storage", settings.storage()).put("clockEnabled", settings.clock())
+                    .put("sleepEnabled", settings.sleepEnabled())
+                    .put("sleepStart", SleepSchedule.format(settings.sleepSchedule().start))
+                    .put("sleepEnd", SleepSchedule.format(settings.sleepSchedule().end))
+                    .put("backlightRestorePending", settings.backlightRestore() != BacklightController.NONE)
+                    .put("backlightError", !settings.backlightError().isEmpty())
                     .put("updatedAt", System.currentTimeMillis());
             write(new AtomicFile(new File(context.getFilesDir(), "health.json")),
                     data.toString().getBytes(StandardCharsets.UTF_8));

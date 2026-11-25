@@ -29,6 +29,7 @@ import android.widget.Switch;
 import android.widget.Toast;
 import io.github.martinwoodward.iphotoframesaver.core.AlbumAddress;
 import io.github.martinwoodward.iphotoframesaver.core.PlaybackPolicy;
+import io.github.martinwoodward.iphotoframesaver.core.SleepSchedule;
 import java.text.DateFormat;
 import java.util.Date;
 
@@ -49,6 +50,9 @@ public final class MainActivity extends Activity {
     private Button download;
     private Button cancel;
     private Button check;
+    private Button sleepStart;
+    private Button sleepEnd;
+    private TextView sleepStatus;
     private boolean checking;
     private final Handler handler = new Handler();
     private final Runnable update = new Runnable() {
@@ -133,7 +137,30 @@ public final class MainActivity extends Activity {
         clock.setOnCheckedChangeListener((button, enabled) ->
                 repo.settings.prefs.edit().putBoolean("clock", enabled).apply());
         left.addView(clock, new LinearLayout.LayoutParams(-1, dp(52)));
-        left.addView(text("Uses the device's time, date and 12/24-hour formats.", 13, MUTED));
+        left.addView(text("Uses the device's time zone and 12/24-hour format; the date is shown as 25/11/2026.", 13, MUTED));
+        label(left, "OVERNIGHT SCREEN OFF");
+        Switch sleep = new Switch(this);
+        sleep.setText("Switch the screen off overnight");
+        sleep.setTextSize(16);
+        sleep.setTextColor(WHITE);
+        sleep.setThumbTintList(ColorStateList.valueOf(MINT));
+        sleep.setChecked(repo.settings.sleepEnabled());
+        sleep.setOnCheckedChangeListener((button, enabled) -> {
+            repo.settings.prefs.edit().putBoolean(Settings.SLEEP_ENABLED, enabled).apply();
+            if (enabled) {
+                sleepStatus.setText("Checking root access to the backlight...");
+                Backlight.get(this).probe((off, error) -> {
+                    if (error != null) repo.settings.prefs.edit().putString(Settings.BACKLIGHT_ERROR, error).apply();
+                    else repo.settings.prefs.edit().remove(Settings.BACKLIGHT_ERROR).apply();
+                    updateStatus();
+                });
+            } else updateStatus();
+        });
+        left.addView(sleep, new LinearLayout.LayoutParams(-1, dp(52)));
+        sleepStart = button(left, "", false, v -> pickSleepTime(Settings.SLEEP_START));
+        sleepEnd = button(left, "", false, v -> pickSleepTime(Settings.SLEEP_END));
+        sleepStatus = text("", 13, MUTED);
+        left.addView(sleepStatus);
         button(left, "Save playback settings", false, v -> savePlayback());
         check = button(left, "Force check...", false, v -> checkAlbum());
 
@@ -351,8 +378,26 @@ public final class MainActivity extends Activity {
         } catch (SecurityException e) { notifyUser("Folder access could not be retained. Choose the folder again."); }
     }
 
+    private void pickSleepTime(String key) {
+        SleepSchedule schedule = repo.settings.sleepSchedule();
+        int current = Settings.SLEEP_START.equals(key) ? schedule.start : schedule.end;
+        new android.app.TimePickerDialog(this, (picker, hour, minute) -> {
+            repo.settings.prefs.edit().putInt(key, hour * 60 + minute).apply();
+            updateStatus();
+        }, current / 60, current % 60, true).show();
+    }
+
     private void updateStatus() {
         if (status == null) return;
+        SleepSchedule schedule = repo.settings.sleepSchedule();
+        sleepStart.setText("Screen off from " + SleepSchedule.format(schedule.start));
+        sleepEnd.setText("Photos again from " + SleepSchedule.format(schedule.end));
+        String sleepError = repo.settings.backlightError();
+        sleepStatus.setText(!sleepError.isEmpty() ? sleepError
+                : schedule.start == schedule.end ? "Start and end are the same, so the screen is never switched off."
+                : "When the screensaver runs in these hours, photos and downloads stop and the backlight is switched off. "
+                + "Touch the screen to wake it. Requires a rooted frame with backlight control.");
+        sleepStatus.setTextColor(sleepError.isEmpty() ? MUTED : 0xffff9a8a);
         status.setText(checking ? "Checking your shared album..." : repo.status);
         Repository.Snapshot snapshot = repo.current;
         if (repo.settings.album().isEmpty()) albumSummary.setText("No album yet. Add a public link to begin.");

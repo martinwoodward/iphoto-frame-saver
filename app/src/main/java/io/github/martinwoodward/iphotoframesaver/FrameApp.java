@@ -8,6 +8,7 @@ public final class FrameApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         repository = new Repository(this);
+        Backlight.get(this).recover();
     }
     static Repository repo(Context context) {
         return ((FrameApp) context.getApplicationContext()).repository;

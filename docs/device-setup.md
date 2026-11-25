@@ -78,6 +78,31 @@ process-local and resets to inactive after process death. A companion should
 restore its controls if the provider is absent/unavailable and recheck while
 hidden so a process death cannot leave navigation hidden.
 
+## Overnight screen-off (root)
+
+This optional feature writes the backlight node
+`/sys/class/disp/disp/attr/lcdbl` through `su`, so the frame must be rooted and
+the app (not ADB shell) must be granted root. Check the node and its current level
+first, and keep a private record of the value:
+
+```sh
+adb shell su -c 'cat /sys/class/disp/disp/attr/lcdbl'
+```
+
+Then enable **Switch the screen off overnight** in the app. The app saves the
+level before writing `0`, restores it when the screensaver stops, at the morning
+end time, and after a crash or restart (a watchdog alarm retries every minute
+while a restore is pending). `health.json` reports `sleepEnabled`, `sleepStart`,
+`sleepEnd`, `backlightRestorePending`, and `backlightError` (true/false only). If
+the panel is ever left dark, restore the recorded value manually:
+
+```sh
+adb shell su -c 'echo 230 > /sys/class/disp/disp/attr/lcdbl'
+```
+
+Replace `230` with the value you recorded. Other devices use different backlight
+nodes; this app does not write any other node.
+
 ## Restore
 
 Exit the dream first. Restore **each value that you changed** from your private
@@ -100,8 +125,8 @@ album information.
 
 The app maintains an app-private `files/health.json` with the playback surface
 (`activity` or `dream`), render count, active state, photo count, sampled bitmap
-dimensions, interval, refresh mode, storage mode, and whether the optional clock
-is enabled. It contains **no album URL, photo identifier, title, or resource URL**.
+dimensions, interval, refresh mode, storage mode, whether the optional clock
+is enabled, and the overnight screen-off settings and status flags. It contains **no album URL, photo identifier, title, or resource URL**.
 A debug build can read it using:
 
 ```sh

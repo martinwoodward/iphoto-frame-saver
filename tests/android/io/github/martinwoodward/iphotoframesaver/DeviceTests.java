@@ -335,6 +335,7 @@ public final class DeviceTests extends Instrumentation {
         check(clock[0].dateText().equals(new java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.UK).format(instant)),
                 "Clock shows the UK day-first date");
         check(new Settings(isolated).clock(), "Clock preference persists");
+        overnightBacklight(isolated);
         runOnMainSync(() -> {
             clock[0].stop();
             clock[0].update();
@@ -443,6 +444,39 @@ public final class DeviceTests extends Instrumentation {
         File[] files = directory.listFiles((parent, name) -> name.endsWith(".photo"));
         return files == null ? 0 : files.length;
     }
+    /** Uses a synthetic in-memory panel; never touches the real backlight node or root. */
+    private void overnightBacklight(Context isolated) throws Exception {
+        Settings settings = new Settings(isolated);
+        check(!settings.sleepEnabled() && settings.sleepSchedule().start == 22 * 60
+                && settings.sleepSchedule().end == 7 * 60, "Overnight screen-off is opt-in with 22:00-07:00 defaults");
+        int[] panel = {230};
+        io.github.martinwoodward.iphotoframesaver.core.BacklightController.Node node =
+                new io.github.martinwoodward.iphotoframesaver.core.BacklightController.Node() {
+                    @Override public int read() { synchronized (panel) { return panel[0]; } }
+                    @Override public void write(int value) { synchronized (panel) { panel[0] = value; } }
+                };
+        Backlight first = new Backlight(isolated, settings, node, false);
+        awaitBacklight(first, true);
+        check(panel[0] == 0 && settings.backlightRestore() == 230, "Backlight off persists the prior level");
+        java.util.concurrent.CountDownLatch raced = new java.util.concurrent.CountDownLatch(2);
+        first.request(true, (off, error) -> raced.countDown());
+        first.request(false, (off, error) -> raced.countDown());
+        check(raced.await(10, java.util.concurrent.TimeUnit.SECONDS) && panel[0] == 230
+                && settings.backlightRestore() == io.github.martinwoodward.iphotoframesaver.core.BacklightController.NONE,
+                "Latest request wins when off and restore race");
+        awaitBacklight(first, true);
+        Backlight restarted = new Backlight(isolated, new Settings(isolated), node, false);
+        awaitBacklight(restarted, false);
+        check(panel[0] == 230 && settings.backlightError().isEmpty(), "A new process restores a level left pending");
+    }
+
+    private void awaitBacklight(Backlight backlight, boolean off) throws Exception {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        String[] failure = {null};
+        backlight.request(off, (result, error) -> { failure[0] = error; done.countDown(); });
+        check(done.await(10, java.util.concurrent.TimeUnit.SECONDS) && failure[0] == null, "Backlight request completes");
+    }
+
     private void resultCleanup(File path) throws java.io.IOException {
         File[] children = path.listFiles();
         if (children != null) for (File child : children) resultCleanup(child);
