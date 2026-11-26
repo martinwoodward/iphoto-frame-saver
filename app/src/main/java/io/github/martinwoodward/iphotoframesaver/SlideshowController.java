@@ -170,7 +170,7 @@ final class SlideshowController {
                     Photo photo = snapshot.find(id);
                     if (photo != null) {
                         try (Repository.Lease source = repo.acquire(snapshot, photo, true)) {
-                            bitmap = decode(source == null ? null : source.file, photo, width, height);
+                            bitmap = decode(source == null ? null : source.file, width, height);
                             selected = id;
                         }
                         catch (FrameException e) { error = e.getMessage(); deck.defer(id); }
@@ -264,7 +264,7 @@ final class SlideshowController {
             if (photo == null) continue;
             try (Repository.Lease source = cachedOnly ? repo.acquireCached(snapshot, photo)
                     : repo.acquire(snapshot, photo, false)) {
-                return new Decoded(decode(source == null ? null : source.file, photo, width, height), id);
+                return new Decoded(decode(source == null ? null : source.file, width, height), id);
             } catch (FrameException e) {
                 failure = e;
                 choices.defer(id);
@@ -316,7 +316,12 @@ final class SlideshowController {
         repo.health(surface, renders, decodedWidth, decodedHeight, true);
     }
 
-    private Bitmap decode(File file, Photo photo, int width, int height) throws FrameException {
+    /**
+     * Only the file's own EXIF orientation is applied. Originals (JPEG/HEIC) carry it, while
+     * iCloud's JPEG renditions are already upright and EXIF-free, so applying the album's
+     * orientation field to them would rotate them twice.
+     */
+    static Bitmap decode(File file, int width, int height) throws FrameException {
         if (file == null) throw new FrameException(FrameException.DECODE);
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
@@ -327,12 +332,11 @@ final class SlideshowController {
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
         Bitmap decoded = BitmapFactory.decodeFile(file.getPath(), options);
         if (decoded == null) throw new FrameException(FrameException.DECODE);
-        int orientation = photo.orientation;
+        int orientation = 1;
         try {
-            int exif = new ExifInterface(file.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0);
-            if (exif >= 1 && exif <= 8) orientation = exif;
+            orientation = new ExifInterface(file.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
         } catch (IOException e) {
-            // PNG and server-rendered images may not have EXIF; album metadata is the fallback.
+            // Formats without readable EXIF are shown as stored.
         }
         Matrix matrix = new Matrix();
         switch (orientation) {

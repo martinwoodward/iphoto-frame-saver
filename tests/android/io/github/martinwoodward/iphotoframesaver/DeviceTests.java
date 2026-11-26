@@ -336,6 +336,7 @@ public final class DeviceTests extends Instrumentation {
                 "Clock shows the UK day-first date");
         check(new Settings(isolated).clock(), "Clock preference persists");
         overnightBacklight(isolated);
+        orientation(directory);
         runOnMainSync(() -> {
             clock[0].stop();
             clock[0].update();
@@ -445,6 +446,34 @@ public final class DeviceTests extends Instrumentation {
         return files == null ? 0 : files.length;
     }
     /** Uses a synthetic in-memory panel; never touches the real backlight node or root. */
+    /** iCloud JPEG renditions are pre-rotated and EXIF-free; only a file's own EXIF tag may rotate it. */
+    private void orientation(File directory) throws Exception {
+        Bitmap source = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888);
+        for (int x = 0; x < 64; x++) for (int y = 0; y < 32; y++) {
+            source.setPixel(x, y, x < 32 ? android.graphics.Color.RED : android.graphics.Color.BLUE);
+        }
+        File rendition = new File(directory, "orientation-rendition.jpg");
+        try (FileOutputStream out = new FileOutputStream(rendition)) {
+            check(source.compress(Bitmap.CompressFormat.JPEG, 95, out), "Synthetic EXIF-free JPEG");
+        }
+        Bitmap upright = SlideshowController.decode(rendition, 64, 32);
+        check(android.graphics.Color.red(upright.getPixel(4, 16)) > 200,
+                "EXIF-free rendition is not rotated by album orientation");
+        File original = new File(directory, "orientation-original.jpg");
+        try (FileOutputStream out = new FileOutputStream(original)) {
+            check(source.compress(Bitmap.CompressFormat.JPEG, 95, out), "Synthetic original JPEG");
+        }
+        android.media.ExifInterface exif = new android.media.ExifInterface(original.getPath());
+        exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "3");
+        exif.saveAttributes();
+        Bitmap rotated = SlideshowController.decode(original, 64, 32);
+        check(android.graphics.Color.blue(rotated.getPixel(4, 16)) > 200, "EXIF orientation 3 rotates 180 degrees");
+        source.recycle();
+        upright.recycle();
+        rotated.recycle();
+        check(rendition.delete() && original.delete(), "Remove orientation fixtures");
+    }
+
     private void overnightBacklight(Context isolated) throws Exception {
         Settings settings = new Settings(isolated);
         check(!settings.sleepEnabled() && settings.sleepSchedule().start == 22 * 60

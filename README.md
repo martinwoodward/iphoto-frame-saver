@@ -42,9 +42,10 @@ Designed for touchscreens and older frames, including Android 6.0 (API 23).
   photos and background downloads stop and the panel backlight is switched off.
   Touch still wakes the frame; see [overnight screen-off](#overnight-screen-off).
 
-Only still images are displayed; videos are excluded. EXIF orientation and album
-orientation metadata are honored. When a format is not supported by an old device,
-an available JPEG rendition is used instead.
+Only still images are displayed; videos are excluded. Each file's EXIF orientation
+is honored. When a format is not supported by an old device (for example HEIC
+before Android 9), an available JPEG rendition is used instead; iCloud supplies
+those already upright, so they are not rotated again.
 
 ## Install and use
 

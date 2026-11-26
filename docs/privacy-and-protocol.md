@@ -108,7 +108,10 @@ Foreground slideshow and DreamService share one controller. Network/disk/decode
 work runs off the UI thread; a generation guard discards results from stopped
 surfaces. Only two decoded display bitmaps are retained during a cross-fade and
 they are cleared/recycled on stop. Decoding uses a power-of-two sample bounded by
-screen pixel budget before allocating, then applies all eight EXIF orientations.
+screen pixel budget before allocating, then applies all eight EXIF orientations
+from the file itself. The album's orientation field is not applied: originals
+carry their own EXIF tag, and iCloud's EXIF-free JPEG renditions (used when an
+original such as HEIC cannot be decoded) are already upright.
 Offline downloads run in a separate foreground service and write completed files
 to the selected app-local directory or SAF tree. SAF writes are closed under a
 partial name and renamed only after success; damaged copies are rejected on read.
