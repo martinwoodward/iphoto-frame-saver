@@ -24,6 +24,7 @@ public final class CoreTests {
         startupAndMembership();
         refresh();
         sampling();
+        orientation();
         cloud();
         legacy();
         serialization();
@@ -165,6 +166,20 @@ public final class CoreTests {
             check((long) (dimensions[0] / sample) * (dimensions[1] / sample) <= 1366L * 768 * 2,
                     "Decoded pixels bounded to screen budget");
         }
+    }
+
+    private static void orientation() {
+        // iPhone HEIC original 4032x3024 shot in portrait: album says rotate 90 (6).
+        check(PlaybackPolicy.orientation(0, 6, 4032, 3024, 4032, 3024) == 6,
+                "Album orientation rotates an original without EXIF");
+        // Android 8.1 cannot decode HEIC, so the upright 1536x2048 JPEG fallback is shown instead.
+        check(PlaybackPolicy.orientation(0, 6, 1536, 2048, 4032, 3024) == 1,
+                "Upright JPEG fallback is not rotated again");
+        check(PlaybackPolicy.orientation(0, 3, 2048, 1536, 4032, 3024) == 1,
+                "Upright JPEG fallback is not turned upside down");
+        check(PlaybackPolicy.orientation(8, 6, 1536, 2048, 4032, 3024) == 8, "EXIF always wins");
+        check(PlaybackPolicy.orientation(0, 6, 1536, 2048, 0, 0) == 6,
+                "Unknown original size keeps album orientation");
     }
 
     private static JSONObject field(Object value) throws JSONException {

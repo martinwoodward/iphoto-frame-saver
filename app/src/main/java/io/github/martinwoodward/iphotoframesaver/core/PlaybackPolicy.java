@@ -25,6 +25,20 @@ public final class PlaybackPolicy {
         return interval > 0 && (lastSuccess == 0 || now < lastSuccess || now - lastSuccess >= interval);
     }
 
+    /**
+     * EXIF wins. Album orientation describes the original file, so it applies only when the
+     * downloaded file is that original: the JPEG fallback (used when HEIC cannot be decoded,
+     * as on Android 8.1) is rendered upright by iCloud and has a different size.
+     */
+    public static int orientation(int exif, int album, int fileWidth, int fileHeight,
+            int originalWidth, int originalHeight) {
+        if (exif >= 1 && exif <= 8) return exif;
+        if (originalWidth <= 0 || originalHeight <= 0) return album;
+        boolean original = (fileWidth == originalWidth && fileHeight == originalHeight)
+                || (fileWidth == originalHeight && fileHeight == originalWidth);
+        return original ? album : 1;
+    }
+
     public static int sampleSize(int width, int height, int screenWidth, int screenHeight) {
         int sample = 1;
         long budget = Math.min(4_000_000L, Math.max(1, (long) screenWidth * screenHeight * 2));
