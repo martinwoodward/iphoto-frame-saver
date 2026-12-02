@@ -322,18 +322,20 @@ final class SlideshowController {
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getPath(), options);
         if (options.outWidth <= 0 || options.outHeight <= 0) throw new FrameException(FrameException.DECODE);
+        int fileWidth = options.outWidth, fileHeight = options.outHeight; // decode below overwrites these
         options.inSampleSize = PlaybackPolicy.sampleSize(options.outWidth, options.outHeight, width, height);
         options.inJustDecodeBounds = false;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
         Bitmap decoded = BitmapFactory.decodeFile(file.getPath(), options);
         if (decoded == null) throw new FrameException(FrameException.DECODE);
-        int orientation = photo.orientation;
+        int exif = 0;
         try {
-            int exif = new ExifInterface(file.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0);
-            if (exif >= 1 && exif <= 8) orientation = exif;
+            exif = new ExifInterface(file.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0);
         } catch (IOException e) {
             // PNG and server-rendered images may not have EXIF; album metadata is the fallback.
         }
+        int orientation = PlaybackPolicy.orientation(exif, photo.orientation,
+                fileWidth, fileHeight, photo.width, photo.height);
         Matrix matrix = new Matrix();
         switch (orientation) {
             case 2: matrix.setScale(-1, 1); break;
